@@ -320,9 +320,20 @@ cmd_deploy() {
     docker image prune -f >/dev/null
     ok "Studio läuft"
     dc ps
+    ensure_superuser
   else
     warn "Noch kein compose.yml im Repo – nichts zu starten."
   fi
+}
+
+# Superuser (Hersteller) anlegen, falls es noch keinen gibt – Startpasswort erscheint nur einmal
+ensure_superuser() {
+  local i
+  for i in $(seq 1 15); do
+    if dc exec -T api node dist/src/cli.js ensure-superuser 2>/dev/null; then return 0; fi
+    sleep 2
+  done
+  warn "Superuser nicht geprüft – später: borgly create-superuser"
 }
 
 cmd_backup() {
@@ -381,6 +392,8 @@ borgly – Borgly Studio Testumgebung
   borgly logs [dienst]           Protokolle verfolgen
   borgly backup                  Datenbank sichern ($BACKUP_DIR)
   borgly key                     Deploy-Key für GitHub anzeigen
+  borgly create-superuser        Superuser anlegen, falls keiner existiert (Startpasswort einmalig)
+  borgly setup-2fa               Zwei-Faktor des Superusers neu einrichten (Notfall, QR im Terminal)
   borgly cli <befehl> …          Verwaltung: create-studio, add-staff, reset-password, reset-totp, list
 HELP
 }
@@ -392,6 +405,8 @@ case "${1:-help}" in
   logs)   shift; dc logs -f --tail=100 "$@" ;;
   backup) cmd_backup ;;
   key)    cmd_key ;;
+  create-superuser) dc exec -T api node dist/src/cli.js ensure-superuser ;;
+  setup-2fa) shift; dc exec api node dist/src/cli.js setup-2fa "$@" ;;
   cli)    shift; dc exec -T api node dist/src/cli.js "$@" ;;
   *)      cmd_help ;;
 esac
